@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>知识问答查询 - H5版</title>
+    <style>
+        /* 全局样式重置 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "微软雅黑", Arial, sans-serif;
+        }
+        body {
+            background-color: #f5f5f5;
+            padding: 0 0 20px 0; /* 底部留边距，顶部无padding（搜索区自带） */
+        }
+        /* 搜索区域样式 - 置顶+固定宽度 */
+        .search-box {
+            width: 100%;
+            background: white;
+            padding: 20px 5%;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            position: sticky; /* 滚动时搜索框固定顶部，体验更好 */
+            top: 0;
+            z-index: 10;
+            margin-bottom: 20px;
+        }
+        .search-box h2 {
+            color: #333;
+            font-size: 20px;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        .search-input {
+            max-width: 800px;
+            margin: 0 auto;
+            display: flex;
+            gap: 10px;
+        }
+        #keyword {
+            flex: 1;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            outline: none;
+        }
+        #keyword:focus {
+            border-color: #409eff;
+        }
+        #searchBtn {
+            padding: 0 20px;
+            background-color: #409eff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        #searchBtn:hover {
+            background-color: #337ecc;
+        }
+        #resetBtn {
+            padding: 0 15px;
+            background-color: #909399;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        #resetBtn:hover {
+            background-color: #73767a;
+        }
+        /* 内容展示区域 */
+        .content-box {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 0 5%;
+        }
+        /* 问答项样式 */
+        .qa-item {
+            background: white;
+            padding: 18px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            box-shadow: 0 1px 5px rgba(0,0,0,0.08);
+        }
+        .qa-item .question {
+            font-size: 17px;
+            font-weight: bold;
+            color: #222;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px dashed #eee;
+        }
+        .qa-item .answer {
+            font-size: 16px;
+            color: #555;
+            line-height: 1.6;
+        }
+        /* 空结果/加载提示样式 */
+        .tip-box {
+            text-align: center;
+            color: #999;
+            font-size: 16px;
+            padding: 50px 0;
+        }
+        /* 响应式适配（手机端） */
+        @media (max-width: 768px) {
+            .search-input {
+                flex-direction: column;
+            }
+            #searchBtn, #resetBtn {
+                padding: 12px;
+                margin-top: 10px;
+                width: 100%;
+            }
+            .search-box h2 {
+                font-size: 18px;
+            }
+            .qa-item .question {
+                font-size: 16px;
+            }
+            .qa-item .answer {
+                font-size: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 顶部搜索区域 -->
+    <div class="search-box">
+        <h2>知识问答查询</h2>
+        <div class="search-input">
+            <input type="text" id="keyword" placeholder="请输入查询关键词（如：电梯补贴、申请比例）">
+            <button id="searchBtn">搜索</button>
+            <button id="resetBtn">重置</button>
+        </div>
+    </div>
+
+    <!-- 下方内容展示区域 -->
+    <div class="content-box" id="contentBox">
+        <div class="tip-box">正在加载全部问答...</div>
+    </div>
+
+    <script>
+        // 页面元素
+        const keywordInput = document.getElementById('keyword');
+        const searchBtn = document.getElementById('searchBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const contentBox = document.getElementById('contentBox');
+
+        // 全局存储所有问答数据（避免重复请求）
+        let allQaData = [];
+
+        // 1. 初始化：加载全部问答数据（优先调用后端接口，本地数据为备用）
+        async function loadAllQA() {
+            try {
+                // 调用后端接口获取全部数据（关键词为空时返回所有）
+                const response = await fetch(`http://localhost:3000/api/search?keyword=`);
+                const result = await response.json();
+                
+                if (result.code === 0) {
+                    allQaData = result.data;
+                    renderQA(allQaData); // 渲染全部数据
+                } else {
+                    contentBox.innerHTML = '<div class="tip-box">加载失败：' + result.msg + '</div>';
+                }
+            } catch (error) {
+                // 后端未启动时，使用本地备用数据
+                console.warn('后端接口不可用，使用本地数据', error);
+                allQaData = [
+                    { question: "合肥市老旧小区电梯更新国家补贴是多少？", answer: "每台15万元，为定额补贴，仅支持使用年限超15年、安全隐患突出的电梯。" },
+                    { question: "电梯改造的地方补贴上限是多少？", answer: "按改造费用的50%补贴，单台最高10万元，市、区财政各承担50%。" },
+                    { question: "补贴申请需要业主同意比例是多少？", answer: "需满足双三分之二：参与表决业主专有部分面积≥2/3且人数≥2/3，其中≥2/3同意。" }
+                ];
+                renderQA(allQaData);
+            }
+        }
+
+        // 2. 渲染问答列表（通用渲染函数）
+        function renderQA(data) {
+            if (data.length === 0) {
+                contentBox.innerHTML = '<div class="tip-box">未找到相关问答，请更换关键词重试</div>';
+                return;
+            }
+
+            let html = '';
+            data.forEach(item => {
+                html += `
+                    <div class="qa-item">
+                        <div class="question">Q：${item.question}</div>
+                        <div class="answer">A：${item.answer}</div>
+                    </div>
+                `;
+            });
+            contentBox.innerHTML = html;
+        }
+
+        // 3. 搜索逻辑：筛选匹配的问答
+        function searchQA() {
+            const keyword = keywordInput.value.trim();
+            if (!keyword) {
+                renderQA(allQaData); // 空关键词显示全部
+                return;
+            }
+            // 模糊匹配：问题或答案包含关键词
+            const matchData = allQaData.filter(item => {
+                return item.question.includes(keyword) || item.answer.includes(keyword);
+            });
+            renderQA(matchData);
+        }
+
+        // 4. 重置逻辑：清空输入框，恢复显示全部
+        function resetSearch() {
+            keywordInput.value = '';
+            renderQA(allQaData);
+        }
+
+        // 5. 绑定事件
+        window.onload = loadAllQA; // 页面加载完成后加载全部数据
+        searchBtn.addEventListener('click', searchQA);
+        resetBtn.addEventListener('click', resetSearch);
+        keywordInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') searchQA();
+        });
+    </script>
+</body>
+</html>
